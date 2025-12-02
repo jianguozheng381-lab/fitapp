@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FIT-PLANNER Pro v2</title>
+    <style>
+        :root {
+            --bg-color: #0f0f0f;
+            --card-bg: #1a1a1a;
+            --item-bg: #252525;
+            --accent-color: #00e5ff; /* 赛博蓝 */
+            --accent-hover: #00b8cc;
+            --text-main: #ececec;
+            --text-sub: #888;
+            --border-radius: 6px; /* 减小圆角，更硬朗 */
+            --danger: #ff3b3b;
+            --border-color: #333;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            /* 整体字体调小，视觉更紧凑 */
+            font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            scrollbar-width: thin;
+            scrollbar-color: #444 #1a1a1a;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            font-size: 13px; /* 基础字体变小 */
+        }
+
+        /* 顶部导航 */
+        header {
+            height: 50px;
+            padding: 0 20px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #141414;
+        }
+
+        h1 { font-size: 1.1rem; font-weight: 800; letter-spacing: 1px; }
+        h1 span { color: var(--accent-color); }
+        .status-msg { font-size: 0.8rem; color: #666; transition: color 0.3s; }
+
+        /* 主容器 */
+        .app-container {
+            display: flex;
+            flex: 1;
+            overflow: hidden; /* 防止外层滚动 */
+        }
+
+        /* 左侧日程表 - 空间占比更大 */
+        .schedule-area {
+            flex: 4; /* 占比从3增加到4 */
+            padding: 10px;
+            display: flex;
+            gap: 8px;
+            background: #121212;
+            overflow-x: auto;
+        }
+
+        .day-column {
+            flex: 1;
+            min-width: 180px; /* 减小最小宽度，适应屏幕 */
+            background-color: var(--card-bg);
+            border-radius: var(--border-radius);
+            display: flex;
+            flex-direction: column;
+            border: 1px solid var(--border-color);
+        }
+
+        .day-header {
+            padding: 8px;
+            text-align: center;
+            font-weight: 700;
+            color: var(--accent-color);
+            border-bottom: 1px solid var(--border-color);
+            font-size: 0.9rem;
+            background: #202020;
+            border-radius: 6px 6px 0 0;
+        }
+
+        .day-content {
+            flex: 1;
+            padding: 8px;
+            overflow-y: auto;
+        }
+
+        /* 拖拽时的视觉反馈 */
+        .day-content.drag-over {
+            background: rgba(0, 229, 255, 0.05);
+            box-shadow: inset 0 0 10px rgba(0, 229, 255, 0.1);
+        }
+
+        /* 右侧动作库 - 紧凑型 */
+        .library-area {
+            flex: 1;
+            min-width: 240px;
+            max-width: 300px;
+            background-color: #161616;
+            border-left: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .library-title {
+            padding: 12px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--text-sub);
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .library-scroll {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+        }
+
+        /* 折叠菜单样式 */
+        .category-group { margin-bottom: 8px; }
+        
+        .category-header {
+            padding: 8px 10px;
+            background: #2a2a2a;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 0.85rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            user-select: none;
+            transition: background 0.2s;
+        }
+
+        .category-header:hover { background: #333; }
+        .category-header::after { content: '▼'; font-size: 0.7rem; transition: transform 0.2s; }
+        .category-group.active .category-header::after { transform: rotate(180deg); }
+        .category-group.active .category-header { color: var(--accent-color); }
+
+        .category-list {
+            display: none;
+            padding-top: 5px;
+        }
+        .category-group.active .category-list { display: block; }
+
+        /* 通用动作卡片 */
+        .exercise-card {
+            background-color: var(--item-bg);
+            border: 1px solid #333;
+            border-radius: 4px;
+            padding: 6px;
+            margin-bottom: 6px;
+            cursor: grab;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            position: relative;
+            transition: transform 0.1s, border-color 0.2s;
+        }
+
+        .exercise-card:hover {
+            border-color: #555;
+            background-color: #2a2a2a;
+        }
+
+        /* 左侧动画演示区域 (CSS Animation Box) */
+        .anim-box {
+            width: 32px;
+            height: 32px;
+            background: #111;
+            border-radius: 4px;
+            flex-shrink: 0;
+            position: relative;
+            overflow: hidden;
+            border: 1px solid #333;
+        }
+
+        /* 定义不同部位的 CSS 动画 */
+        /* 胸部：推举效果 (中间横条上下动) */
+        .anim-chest::after {
+            content: ''; position: absolute; left: 10%; width: 80%; height: 4px;
+            background: var(--accent-color); top: 50%; border-radius: 2px;
+            animation: pushPress 1.5s infinite ease-in-out;
+        }
+        @keyframes pushPress { 0%, 100% { top: 70%; width: 60%; left: 20%; opacity: 0.5; } 50% { top: 20%; width: 80%; left: 10%; opacity: 1; } }
+
+        /* 腿部：深蹲效果 (方块上下伸缩) */
+        .anim-legs::after {
+            content: ''; position: absolute; bottom: 0; left: 25%; width: 50%;
+            background: #ff0055; height: 100%; opacity: 0.8;
+            animation: squat 1.5s infinite ease-in-out;
+        }
+        @keyframes squat { 0%, 100% { height: 30%; } 50% { height: 90%; } }
+
+        /* 背部：下拉效果 (竖条从上往下) */
+        .anim-back::after {
+            content: ''; position: absolute; top: 0; left: 40%; width: 20%; height: 100%;
+            background: #ffcc00;
+            animation: pullDown 1.5s infinite ease-in-out;
+            transform-origin: top;
+        }
+        @keyframes pullDown { 0%, 100% { transform: scaleY(0.2); } 50% { transform: scaleY(1); } }
+
+        /* 手臂：弯举 (圆形轨迹) */
+        .anim-arm::after {
+            content: ''; position: absolute; bottom: 5px; left: 10px; width: 12px; height: 12px;
+            border-radius: 50%; background: #00ff88;
+            animation: curl 1.2s infinite ease-in-out alternate;
+        }
+        @keyframes curl { 0% { transform: translateY(0) scale(1); } 100% { transform: translateY(-15px) scale(0.8); } }
+
+        .card-info { flex: 1; min-width: 0; }
+        .card-name { font-size: 0.8rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .card-sub { font-size: 0.7rem; color: #666; }
+
+        /* 计划表中的详细设置 (Compact Input) */
+        .plan-settings {
+            display: none; /* 默认隐藏，只有在日程表中显示 */
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 4px;
+            margin-top: 6px;
+            padding-top: 4px;
+            border-top: 1px dashed #333;
+        }
+
+        .day-column .exercise-card {
+            flex-direction: column;
+            align-items: stretch;
+            padding: 8px;
+            cursor: default;
+            background: #222;
+        }
+        
+        /* 调整日程表中卡片头部的布局 */
+        .day-column .card-header-wrapper {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .day-column .plan-settings { display: grid; }
+
+        .mini-input {
+            background: #111;
+            border: 1px solid #444;
+            color: #ddd;
+            font-size: 0.7rem;
+            padding: 2px 4px;
+            border-radius: 2px;
+            width: 100%;
+            text-align: center;
+        }
+        .mini-input:focus { border-color: var(--accent-color); outline: none; }
+        .input-label { font-size: 0.6rem; color: #555; text-align: center; margin-bottom: 2px; display: block; }
+
+        .remove-btn {
+            position: absolute;
+            top: 4px; right: 4px;
+            background: none; border: none;
+            color: #444; cursor: pointer;
+            font-size: 1rem; line-height: 0.5;
+            display: none;
+        }
+        .remove-btn:hover { color: var(--danger); }
+        .day-column .remove-btn { display: block; }
+
+        /* 滚动条美化 */
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #333; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #555; }
+
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>FIT<span>PLANNER</span></h1>
+    <span class="status-msg" id="statusMsg">All changes saved locally</span>
+</header>
+
+<div class="app-container">
+    <!-- 左侧日程区域 -->
+    <div class="schedule-area" id="scheduleArea">
+        <!-- JS 生成列 -->
+    </div>
+
+    <!-- 右侧动作库 -->
+    <div class="library-area">
+        <div class="library-title">训练动作库 (Library)</div>
+        <div class="library-scroll" id="libraryContainer">
+            <!-- JS 生成折叠菜单 -->
+        </div>
+    </div>
+</div>
+
+<script>
+    // --- 1. 数据结构 (按部位分类) ---
+    const exercisesDB = {
+        "胸部 (Chest)": [
+            { id: "c1", name: "杠铃卧推", sub: "Barbell Bench", anim: "anim-chest" },
+            { id: "c2", name: "上斜哑铃推举", sub: "Incline Press", anim: "anim-chest" },
+            { id: "c3", name: "绳索夹胸", sub: "Cable Fly", anim: "anim-chest" }
+        ],
+        "背部 (Back)": [
+            { id: "b1", name: "引体向上", sub: "Pull Up", anim: "anim-back" },
+            { id: "b2", name: "高位下拉", sub: "Lat Pulldown", anim: "anim-back" },
+            { id: "b3", name: "杠铃划船", sub: "Barbell Row", anim: "anim-back" }
+        ],
+        "腿部 (Legs)": [
+            { id: "l1", name: "杠铃深蹲", sub: "Squat", anim: "anim-legs" },
+            { id: "l2", name: "腿举", sub: "Leg Press", anim: "anim-legs" },
+            { id: "l3", name: "罗马尼亚硬拉", sub: "RDL", anim: "anim-legs" }
+        ],
+        "手臂 (Arms)": [
+            { id: "a1", name: "二头弯举", sub: "Bicep Curl", anim: "anim-arm" },
+            { id: "a2", name: "三头下压", sub: "Tricep Pushdown", anim: "anim-back" } // 复用下拉动画
+        ]
+    };
+
+    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'];
+    const scheduleArea = document.getElementById('scheduleArea');
+    const libraryContainer = document.getElementById('libraryContainer');
+    const statusMsg = document.getElementById('statusMsg');
+
+    // --- 2. 初始化 ---
+    function init() {
+        renderScheduleColumns();
+        renderLibrary();
+        loadFromStorage(); // 从本地存储加载数据
+    }
+
+    // --- 3. 渲染逻辑 ---
+
+    // 渲染日程表列
+    function renderScheduleColumns() {
+        days.forEach(day => {
+            const col = document.createElement('div');
+            col.className = 'day-column';
+            col.innerHTML = `
+                <div class="day-header">${day}</div>
+                <div class="day-content" id="day-${day}" data-day="${day}"></div>
+            `;
+            
+            // 绑定拖拽事件
+            const zone = col.querySelector('.day-content');
+            zone.addEventListener('dragover', e => {
+                e.preventDefault();
+                zone.classList.add('drag-over');
+            });
+            zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+            zone.addEventListener('drop', handleDrop);
+
+            scheduleArea.appendChild(col);
+        });
+    }
+
+    // 渲染右侧折叠菜单
+    function renderLibrary() {
+        let isFirst = true;
+        for (const [category, items] of Object.entries(exercisesDB)) {
+            const group = document.createElement('div');
+            group.className = `category-group ${isFirst ? 'active' : ''}`; // 默认展开第一个
+            
+            const header = document.createElement('div');
+            header.className = 'category-header';
+            header.innerText = category;
+            header.onclick = () => group.classList.toggle('active');
+
+            const list = document.createElement('div');
+            list.className = 'category-list';
+
+            items.forEach(item => {
+                const card = createCardHTML(item, false);
+                list.appendChild(card);
+            });
+
+            group.appendChild(header);
+            group.appendChild(list);
+            libraryContainer.appendChild(group);
+            isFirst = false;
+        }
+    }
+
+    // 创建卡片元素 (DOM)
+    function createCardHTML(data, isPlanned, savedValues = {}) {
+        const div = document.createElement('div');
+        div.className = 'exercise-card';
+        div.dataset.id = data.id;
+        div.dataset.name = data.name;
+        div.dataset.sub = data.sub;
+        div.dataset.anim = data.anim;
+
+        if (!isPlanned) {
+            div.draggable = true;
+            div.addEventListener('dragstart', e => {
+                const transferData = {
+                    id: data.id,
+                    name: data.name,
+                    sub: data.sub,
+                    anim: data.anim
+                };
+                e.dataTransfer.setData('application/json', JSON.stringify(transferData));
+            });
+        }
+
+        // HTML 结构
+        let html = `
+            <div class="card-header-wrapper">
+                <div class="anim-box ${data.anim}"></div>
+                <div class="card-info">
+                    <div class="card-name">${data.name}</div>
+                    <div class="card-sub">${data.sub}</div>
+                </div>
+            </div>
+        `;
+
+        if (isPlanned) {
+            html += `
+                <button class="remove-btn">×</button>
+                <div class="plan-settings">
+                    <div>
+                        <span class="input-label">KG</span>
+                        <input type="number" class="mini-input inp-weight" value="${savedValues.weight || ''}" placeholder="0">
+                    </div>
+                    <div>
+                        <span class="input-label">Sets</span>
+                        <input type="number" class="mini-input inp-sets" value="${savedValues.sets || '4'}" placeholder="4">
+                    </div>
+                    <div>
+                        <span class="input-label">Reps</span>
+                        <input type="number" class="mini-input inp-reps" value="${savedValues.reps || '12'}" placeholder="12">
+                    </div>
+                </div>
+            `;
+        }
+
+        div.innerHTML = html;
+
+        if (isPlanned) {
+            // 绑定删除事件
+            div.querySelector('.remove-btn').onclick = function() {
+                div.remove();
+                saveToStorage();
+            };
+            // 绑定输入框变化事件 (用于自动保存)
+            div.querySelectorAll('input').forEach(inp => {
+                inp.addEventListener('input', saveToStorage);
+            });
+        }
+
+        return div;
+    }
+
+    // --- 4. 交互逻辑 ---
+
+    function handleDrop(e) {
+        e.preventDefault();
+        const zone = e.currentTarget;
+        zone.classList.remove('drag-over');
+
+        const rawData = e.dataTransfer.getData('application/json');
+        if (!rawData) return;
+        
+        const data = JSON.parse(rawData);
+        const newCard = createCardHTML(data, true);
+        
+        zone.appendChild(newCard);
+        saveToStorage(); // 拖拽放下后保存
+    }
+
+    // --- 5. 本地存储 (Local Storage) ---
+
+    function saveToStorage() {
+        const planData = {};
+        
+        days.forEach(day => {
+            const zone = document.getElementById(`day-${day}`);
+            const cards = zone.querySelectorAll('.exercise-card');
+            const dayPlan = [];
+
+            cards.forEach(card => {
+                dayPlan.push({
+                    id: card.dataset.id,
+                    name: card.dataset.name,
+                    sub: card.dataset.sub,
+                    anim: card.dataset.anim,
+                    weight: card.querySelector('.inp-weight').value,
+                    sets: card.querySelector('.inp-sets').value,
+                    reps: card.querySelector('.inp-reps').value
+                });
+            });
+            planData[day] = dayPlan;
+        });
+
+        localStorage.setItem('fitPlanData_v2', JSON.stringify(planData));
+        
+        // UI 反馈
+        statusMsg.style.color = '#00e5ff';
+        statusMsg.innerText = 'Saved...';
+        setTimeout(() => {
+            statusMsg.style.color = '#666';
+            statusMsg.innerText = 'All changes saved locally';
+        }, 800);
+    }
+
+    function loadFromStorage() {
+        const raw = localStorage.getItem('fitPlanData_v2');
+        if (!raw) return;
+
+        const planData = JSON.parse(raw);
+        
+        days.forEach(day => {
+            if (planData[day]) {
+                const zone = document.getElementById(`day-${day}`);
+                zone.innerHTML = ''; // 清空当前
+                planData[day].forEach(item => {
+                    const card = createCardHTML(item, true, {
+                        weight: item.weight,
+                        sets: item.sets,
+                        reps: item.reps
+                    });
+                    zone.appendChild(card);
+                });
+            }
+        });
+    }
+
+    // 启动 App
+    init();
+
+</script>
+</body>
+</html>
